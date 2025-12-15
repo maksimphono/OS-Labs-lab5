@@ -9,20 +9,87 @@
 #include "fat32.h"
 
 struct Fat32BPB *hdr; // 指向 BPB 的数据
+uint8_t* disk_mem = NULL;
+uint32_t* FAT = NULL;
 int mounted = -1; // 是否已挂载成功
 
-typedef struct Fat32BPB Fat32BPB_t;
+int first_data_sector_index = 0;
 
 int get_first_data_sector_index(struct Fat32BPB* hdr) {
     return hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
 }
 
+int fat2sec(int fat_entry_index) {
+    return first_data_sector_index + (fat_entry_index - 2) * hdr->BPB_SecPerClus;
+}
+
+int sec2byte(int sector_index) {
+    // TODO: recheck correctness:
+    return sector_index * hdr->BPB_BytsPerSec;
+}
+
+int sec2clus(int sector_index){
+    // TODO: recheck correctness:
+    return sector_index / hdr->BPB_SecPerClus;
+}
+
+void read_32_bytes(uint8_t* result, uint32_t offset) {
+    //uint8_t* result = (uint8_t*)malloc(32 * sizeof(uint8_t));
+    for (int i = 0; i < 32; i++) {
+        result[i] = disk_mem[offset + i];
+    }
+}
+
+uint32_t read_u16_le(uint8_t* mem){
+    return 0x00000000 | (mem[1] << 8) | mem[0];
+}
+
+uint32_t read_u32_le(uint8_t* mem) {
+    return (mem[3] << 24) | (mem[2] << 16) | (mem[1] << 8) | mem[0];
+}
+
+void iterate_root_directory() {
+    uint32_t cluster = hdr->BPB_RootClus;
+    uint8_t* entry = (uint8_t*)malloc(32);
+    char* filename = (char*)malloc(12);
+    uint32_t high = 0, low = 0;
+    uint32_t first_cluster = 0, filesize = 0;
+
+    while (cluster < 0x0FFFFFF8) {
+        uint32_t offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
+
+        for (uint32_t i = 0; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += 32) {
+            read_32_bytes(entry, offset + i);
+            if (entry[0] == 0x00)  // end of directory
+                return;
+
+            if (entry[0] == 0xE5){
+                // deleted
+                // TODO: implement recovery of the deleted file
+                continue;
+            }  
+
+            memcpy(filename, entry, 11); // entry[0...11] = filename
+            //attributes = entry[11]
+            high = read_u16_le(entry + 20);
+            low  = read_u16_le(entry + 26);
+            first_cluster = ((high << 16) | low) & 0x0FFFFFFF;
+            filesize = read_u32_le(entry + 28);
+            //print(filename, first_cluster, filesize)
+        }
+        // go to the next cluster
+        cluster = FAT[cluster] & 0x0FFFFFFF;
+    }
+}
+
 // 扫描并恢复FAT32文件系统中的所有已删除文件
 int fat_recovery(const char *image_path) {
     // TODO: implement FAT file recovery
-    Fat32BPB_t* hdr = fat_mount(image_path);
-    int first_data_sector_index = get_first_data_sector_index(hdr);
-    
+    fat_mount(image_path);
+    if (mounted == -1) 
+        return -1;
+    first_data_sector_index = get_first_data_sector_index(hdr);
+    int first_cluster_of_root = hdr->BPB_RootClus;
     
     return -1;
 }
@@ -41,8 +108,15 @@ int fat_mount(const char *image_path) {
         // 获取失败
         return -1;
     }
+    
     // 将磁盘镜像映射到内存
     hdr = (struct Fat32BPB *)mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    
+    size_t fat_size = hdr->BPB_FATSz32 * hdr->BPB_BytsPerSec;
+    size_t reserved_size = hdr->BPB_RsvdSecCnt * hdr->BPB_BytsPerSec;
+    
+    disk_mem = (uint8_t*)mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    FAT = (uint32_t*)mmap(NULL, fat_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, reserved_size);
     if (hdr == (void *)-1){
         // 映射失败
         return -1;
