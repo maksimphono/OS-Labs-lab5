@@ -11,9 +11,19 @@
 struct Fat32BPB *hdr; // 指向 BPB 的数据
 int mounted = -1; // 是否已挂载成功
 
+typedef struct Fat32BPB Fat32BPB_t;
+
+int get_first_data_sector_index(struct Fat32BPB* hdr) {
+    return hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
+}
+
 // 扫描并恢复FAT32文件系统中的所有已删除文件
 int fat_recovery(const char *image_path) {
-    // TODO
+    // TODO: implement FAT file recovery
+    Fat32BPB_t* hdr = fat_mount(image_path);
+    int first_data_sector_index = get_first_data_sector_index(hdr);
+    
+    
     return -1;
 }
 
