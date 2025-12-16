@@ -36,7 +36,8 @@ int sec2clus(int sector_index){
 }
 
 size_t locate_first_byte_in_clus(uint32_t cluster_num) {
-    return cluster_num * hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec;
+    printf("Cluster %llu, first byte = %llu\n", cluster_num, (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster_num - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec);
+    return (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster_num - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 }
 
 void read_32_bytes(byte* result, uint32_t offset) {
@@ -45,6 +46,21 @@ void read_32_bytes(byte* result, uint32_t offset) {
         result[i] = disk_mem[offset + i];
     }
 }
+
+void read_n_bytes(byte* result, uint32_t offset, size_t n) {
+    //byte* result = (byte*)malloc(32 * sizeof(byte));
+    for (int i = 0; i < n; i++) {
+        result[i] = disk_mem[offset + i];
+    }
+}
+
+void read_n_bytes_from_clus(byte* mem, uint32_t cluster_num, size_t n) {
+    uint32_t offset = locate_first_byte_in_clus(cluster_num);
+    read_n_bytes(mem, offset, n);
+}
+
+
+
 
 uint32_t read_u16_le(byte* mem){
     return 0x00000000 | (mem[1] << 8) | mem[0];
@@ -60,6 +76,7 @@ void iterate_root_directory() {
     char* filename = (char*)malloc(13);
     uint32_t high = 0, low = 0;
     uint32_t first_cluster = 0, filesize = 0;
+    byte data[8] = {};
 
     while (cluster < 0x0FFFFFF8) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
@@ -82,8 +99,12 @@ void iterate_root_directory() {
             low  = read_u16_le(entry + 26);
             first_cluster = ((high << 16) | low) & 0x0FFFFFFF;
             filesize = read_u32_le(entry + 28);
-            printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", filename, first_cluster, filesize);
 
+            if (first_cluster == 268369920) continue;
+            printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", filename, first_cluster, filesize);
+            read_n_bytes_from_clus(data, first_cluster, 7);
+            data[7] = '\0';
+            printf("Data: %s\n", data);
             //print(filename, first_cluster, filesize)
         }
         // go to the next cluster
