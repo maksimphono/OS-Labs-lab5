@@ -144,8 +144,10 @@ void iterate_root_directory() {
                 read_32_bytes(entry, bytes_offset + i);
                 File_info_t info = read_file_info(entry);
                 memcpy(&filename[1], &info.DIR_Name[1], 10);
+                char* con = (char*)malloc(info.DIR_FileSize);
+                read_file_content(con, info);
 
-                printf("File '%s' of size %d was deleted\n", filename, info.DIR_FileSize);
+                printf("File '%s' of size %d was deleted, data was: %s\n", filename, info.DIR_FileSize, con);
                 //if (not(is_directory)) {
                     
                 //}
@@ -158,7 +160,7 @@ void iterate_root_directory() {
             first_cluster = info.DIR_FrstClus;
             filesize = read_u32_le(entry + 28);
 
-            if (first_cluster == 268369920) continue;
+            if (filesize == -1) continue;
             printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", info.DIR_Name, first_cluster, info.DIR_FileSize);
             char* content = (char*)malloc(info.DIR_FileSize);
             read_file_content(content, info);
