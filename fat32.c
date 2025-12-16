@@ -95,6 +95,23 @@ File_info_t read_file_info(byte* dir_entry) {
     return info;
 }
 
+void read_file_content(byte* mem, File_info_t info) {
+    uint32_t bytes_offset = locate_first_byte_in_clus(info.DIR_FrstClus);
+    memcpy(mem, &disk_mem[bytes_offset], info.DIR_FileSize);
+    /*
+    uint32_t clusters_to_read = info.DIR_FileSize / (hdr->BPB_BytsPerSec * hdr->BPB_SecPerClus);
+    uint32_t cluster_num = info.DIR_FrstClus;
+    uint32_t pos = 0;
+
+    while (clusters_to_read > 0) {
+        read_full_cluster(mem + pos, cluster_num);
+
+        pos += hdr->BPB_BytsPerSec * hdr->BPB_SecPerClus; // move by one cluster
+        cluster_num += 1;
+        clusters_to_read -= 1;
+    }
+    */
+}
 void iterate_root_directory() {
     uint32_t cluster = hdr->BPB_RootClus;
     byte* entry = (byte*)malloc(32);
@@ -128,6 +145,20 @@ void iterate_root_directory() {
             read_n_bytes_from_clus(data, first_cluster, 7);
             data[7] = '\0';
             printf("Data: %s\n", data);
+            char* content = (char*)malloc(info.DIR_FileSize);
+            read_file_content(content, info);
+            char* part_1 = (char*)malloc(9);
+            char* part_2 = (char*)malloc(9);
+            memcpy(part_1, content, 8);
+            part_1[8] = '\0';
+            if (info.DIR_FileSize > 8){
+                memcpy(part_2, content + info.DIR_FileSize - 8, 8);
+
+                part_2[8] = '\0';
+                printf("Data: %s ... %s\n", part_1, part_2);
+            } else {
+                printf("Data: %s\n", part_1);
+            }
             //print(filename, first_cluster, filesize)
         }
         // go to the next cluster
