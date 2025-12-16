@@ -96,7 +96,7 @@ File_info_t read_file_info(byte* dir_entry) {
     return info;
 }
 
-void read_file_content(byte* mem, File_info_t info) {
+void read_deleted_file_content(byte* mem, File_info_t info) {
     uint32_t bytes_offset = locate_first_byte_in_clus(info.DIR_FrstClus);
     memcpy(mem, &disk_mem[bytes_offset], info.DIR_FileSize);
     /*
@@ -115,7 +115,9 @@ void read_file_content(byte* mem, File_info_t info) {
 }
 
 int strindx(const char* str, char c) {
-    return (int)(strchr(str, c) - (char*)str);
+    char* chr = strchr(str, c);
+    if (chr == NULL) return 8;
+    return (int)(chr - (char*)str);
 }
 
 void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
@@ -127,12 +129,12 @@ void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
     memcpy(filename + 1, &info.DIR_Name[1], name_len);
     filename[1 + name_len] = '.';
     memcpy(filename + 2 + name_len, &info.DIR_Name[8], 3);
-    filename[11] = '\0';
+    filename[12] = '\0';
     free(buffer);
 }
 
 void process_deleted_file(byte* entry, size_t bytes_offset) {
-    char* name = (char*)malloc(12);
+    char* name = (char*)malloc(13);
     read_deleted_file_name(name, entry, bytes_offset);
     read_32_bytes(entry, bytes_offset + 32);
     File_info_t info = read_file_info(entry);
@@ -167,6 +169,12 @@ void iterate_root_directory() {
             if (entry[0] == 0xE5){
                 // deleted
                 // TODO: implement recovery of the deleted file
+                if (not(is_directory(entry))) {
+                    process_deleted_file(entry, bytes_offset + i);
+                    i += 32;
+                }
+
+                /*
                 char* filename = (char*)malloc(12);
                 filename[11] = '\0';
                 filename[0] = entry[1];
@@ -175,11 +183,11 @@ void iterate_root_directory() {
                 File_info_t info = read_file_info(entry);
                 memcpy(&filename[1], &info.DIR_Name[1], 10);
                 char* con = (char*)malloc(info.DIR_FileSize);
-                read_file_content(con, info);
+                read_deleted_file_content(con, info);
 
                 printf("File '%s' of size %d was deleted, data was: %s\n", filename, info.DIR_FileSize, con);
                 //if (not(is_directory)) {
-                    
+                */  
                 //}
                 continue;
             }
@@ -193,7 +201,7 @@ void iterate_root_directory() {
             if (filesize == -1) continue;
             printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", info.DIR_Name, first_cluster, info.DIR_FileSize);
             char* content = (char*)malloc(info.DIR_FileSize);
-            read_file_content(content, info);
+            read_deleted_file_content(content, info);
             char* part_1 = (char*)malloc(9);
             char* part_2 = (char*)malloc(9);
             memcpy(part_1, content, 8);
