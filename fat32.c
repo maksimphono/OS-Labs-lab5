@@ -11,7 +11,7 @@
 typedef uint8_t byte;
 typedef enum {False, True} boolean;
 typedef struct {
-    uint8_t DIR_Name[11];
+    uint8_t DIR_Name[12];
     uint32_t DIR_FileSize;
     uint32_t DIR_FrstClus;
 } File_info_t;
@@ -88,6 +88,7 @@ uint32_t read_u32_le(byte* mem) {
 File_info_t read_file_info(byte* dir_entry) {
     File_info_t info;
     memcpy(info.DIR_Name, dir_entry, 11);
+    info.DIR_Name[11] = '\0';
     info.DIR_FileSize = read_u32_le(dir_entry + 28);
     uint32_t high = read_u16_le(dir_entry + 20);
     uint32_t low  = read_u16_le(dir_entry + 26);
@@ -112,6 +113,11 @@ void read_file_content(byte* mem, File_info_t info) {
     }
     */
 }
+
+boolean is_directory(byte* entry) {
+    return entry[11] & 0x10;
+}
+
 void iterate_root_directory() {
     uint32_t cluster = hdr->BPB_RootClus;
     byte* entry = (byte*)malloc(32);
@@ -131,6 +137,18 @@ void iterate_root_directory() {
             if (entry[0] == 0xE5){
                 // deleted
                 // TODO: implement recovery of the deleted file
+                char* filename = (char*)malloc(12);
+                filename[11] = '\0';
+                filename[0] = entry[1];
+                i += 32;
+                read_32_bytes(entry, bytes_offset + i);
+                File_info_t info = read_file_info(entry);
+                memcpy(&filename[1], &info.DIR_Name[1], 10);
+
+                printf("File '%s' of size %d was deleted\n", filename, info.DIR_FileSize);
+                //if (not(is_directory)) {
+                    
+                //}
                 continue;
             }
 
@@ -142,9 +160,6 @@ void iterate_root_directory() {
 
             if (first_cluster == 268369920) continue;
             printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", info.DIR_Name, first_cluster, info.DIR_FileSize);
-            read_n_bytes_from_clus(data, first_cluster, 7);
-            data[7] = '\0';
-            printf("Data: %s\n", data);
             char* content = (char*)malloc(info.DIR_FileSize);
             read_file_content(content, info);
             char* part_1 = (char*)malloc(9);
