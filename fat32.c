@@ -10,6 +10,11 @@
 
 typedef uint8_t byte;
 typedef enum {False, True} boolean;
+typedef struct {
+    uint8_t DIR_Name[11];
+    uint32_t DIR_FileSize;
+    uint32_t DIR_FrstClus;
+} File_info_t;
 
 #define not(v) (v == False)
 
@@ -80,6 +85,16 @@ uint32_t read_u32_le(byte* mem) {
     return (mem[3] << 24) | (mem[2] << 16) | (mem[1] << 8) | mem[0];
 }
 
+File_info_t read_file_info(byte* dir_entry) {
+    File_info_t info;
+    memcpy(info.DIR_Name, dir_entry, 11);
+    info.DIR_FileSize = read_u32_le(dir_entry + 28);
+    uint32_t high = read_u16_le(dir_entry + 20);
+    uint32_t low  = read_u16_le(dir_entry + 26);
+    info.DIR_FrstClus = ((high << 16) | low) & 0x0FFFFFFF;
+    return info;
+}
+
 void iterate_root_directory() {
     uint32_t cluster = hdr->BPB_RootClus;
     byte* entry = (byte*)malloc(32);
@@ -102,16 +117,14 @@ void iterate_root_directory() {
                 continue;
             }
 
-            memcpy(filename, entry, 11); // entry[0...11] = filename
+            File_info_t info = read_file_info(entry);
             filename[12] = '\0';
             //attributes = entry[11]
-            high = read_u16_le(entry + 20);
-            low  = read_u16_le(entry + 26);
-            first_cluster = ((high << 16) | low) & 0x0FFFFFFF;
+            first_cluster = info.DIR_FrstClus;
             filesize = read_u32_le(entry + 28);
 
             if (first_cluster == 268369920) continue;
-            printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", filename, first_cluster, filesize);
+            printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", info.DIR_Name, first_cluster, info.DIR_FileSize);
             read_n_bytes_from_clus(data, first_cluster, 7);
             data[7] = '\0';
             printf("Data: %s\n", data);
