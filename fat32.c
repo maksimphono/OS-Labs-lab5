@@ -9,6 +9,9 @@
 #include "fat32.h"
 
 typedef uint8_t byte;
+typedef enum {False, True} boolean;
+
+#define not(v) (v == False)
 
 struct Fat32BPB *hdr; // 指向 BPB 的数据
 byte* disk_mem = NULL;
@@ -59,7 +62,14 @@ void read_n_bytes_from_clus(byte* mem, uint32_t cluster_num, size_t n) {
     read_n_bytes(mem, offset, n);
 }
 
+void read_full_cluster(byte* mem, uint32_t cluster_num) {
+    return read_n_bytes_from_clus(mem, cluster_num, hdr->BPB_BytsPerSec * hdr->BPB_SecPerClus);
+}
 
+
+boolean is_last_clus(uint32_t cluster_num) {
+    return (cluster_num >= 0x0FFFFFF8);
+}
 
 
 uint32_t read_u16_le(byte* mem){
@@ -78,7 +88,7 @@ void iterate_root_directory() {
     uint32_t first_cluster = 0, filesize = 0;
     byte data[8] = {};
 
-    while (cluster < 0x0FFFFFF8) {
+    while (not(is_last_clus(cluster))) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 
         for (uint32_t i = 0; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += 32) {
