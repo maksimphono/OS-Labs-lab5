@@ -114,6 +114,36 @@ void read_file_content(byte* mem, File_info_t info) {
     */
 }
 
+int strindx(const char* str, char c) {
+    return (int)(strchr(str, c) - (char*)str);
+}
+
+void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
+    filename[0] = entry[1]; // copy first character of the name
+    byte* buffer = (byte*)malloc(32);
+    read_32_bytes(buffer, offset + 32);
+    File_info_t info = read_file_info(buffer);
+    int name_len = strindx(info.DIR_Name, ' ') - 1;
+    memcpy(filename + 1, &info.DIR_Name[1], name_len);
+    filename[1 + name_len] = '.';
+    memcpy(filename + 2 + name_len, &info.DIR_Name[8], 3);
+    filename[11] = '\0';
+    free(buffer);
+}
+
+void process_deleted_file(byte* entry, size_t bytes_offset) {
+    char* name = (char*)malloc(12);
+    read_deleted_file_name(name, entry, bytes_offset);
+    read_32_bytes(entry, bytes_offset + 32);
+    File_info_t info = read_file_info(entry);
+    char* content = (char*)malloc(info.DIR_FileSize);
+    read_deleted_file_content(content, info);
+
+    printf("File '%s' of size %d was deleted, data was: %s\n", name, info.DIR_FileSize, content);
+    free(name);
+    free(content);
+}
+
 boolean is_directory(byte* entry) {
     return entry[11] & 0x10;
 }
