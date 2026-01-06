@@ -158,11 +158,8 @@ boolean is_long_file_name(byte* entry) {
     return (entry[11] & 0x0F) == 0x0F;
 }
 
-void process_deleted_directory(byte* corresponding_dir_entry) {
-    File_info_t info = read_file_info(corresponding_dir_entry);
-    uint32_t cluster = info.DIR_FrstClus;
+void process_deleted_directory(uint32_t cluster) {
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE);
-    uint32_t first_cluster = 0, filesize = 0;
 
     while (not(is_last_clus(cluster))) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
@@ -180,7 +177,8 @@ void process_deleted_directory(byte* corresponding_dir_entry) {
                 entries, read FAT entries for each entry (consider implementation of root directory traverse), 
                 then read corresponding bytes with data, or read directory recursively
                 */
-                process_deleted_directory(entry);
+                File_info_t info = read_file_info(entry);
+                process_deleted_directory(info.DIR_FrstClus);
                 i += DIR_ENTRY_SIZE; // next entry
             } else {
                 // it's a deleted file
@@ -221,7 +219,8 @@ void iterate_root_directory() {
                     entries, read FAT entries for each entry (consider implementation of root directory traverse), 
                     then read corresponding bytes with data, or read directory recursively
                     */
-                    process_deleted_directory(entry);
+                    File_info_t info = read_file_info(entry);
+                    process_deleted_directory(info.DIR_FrstClus);
                     i += DIR_ENTRY_SIZE; // next entry
                 } else {
                     // it's a deleted file
@@ -254,6 +253,7 @@ void iterate_root_directory() {
             if (is_directory(entry)) {
                 // it's a non-deleted directory,
                 // need to recursively scan it searching for deleted files in it
+                File_info_t info = read_file_info(entry);
             }
 
             /* just reading file by parts (basic technique):
