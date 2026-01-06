@@ -160,8 +160,11 @@ boolean is_long_file_name(byte* entry) {
 
 void process_deleted_directory(uint32_t cluster) {
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE);
+    uint32_t first_data_sector = hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
+    uint32_t tot_data_sectors = hdr->BPB_TotSec32 - first_data_sector;
+    uint32_t tot_data_clusters = tot_data_sectors / (uint32_t)hdr->BPB_SecPerClus;
 
-    while (not(is_last_clus(cluster))) {
+    while (cluster <= tot_data_clusters + 1) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 
         // iterate over all entries in the cluster
