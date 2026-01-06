@@ -158,9 +158,9 @@ void iterate_root_directory() {
     uint32_t cluster = hdr->BPB_RootClus;
     byte* entry = (byte*)malloc(32);
     char* filename = (char*)malloc(13);
-    uint32_t high = 0, low = 0;
+    //uint32_t high = 0, low = 0;
     uint32_t first_cluster = 0, filesize = 0;
-    byte data[8] = {};
+    //byte data[8] = {};
 
     while (not(is_last_clus(cluster))) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
@@ -173,12 +173,21 @@ void iterate_root_directory() {
             if (entry[0] == 0xE5){
                 // deleted
                 // TODO: implement recovery of the deleted file
-                if (not(is_directory(entry))) {
+                if (is_directory(entry)) {
+                    // TODO: implement recursive deleted directory scanning
+                    /*
+                    read it's corresponding cluster, then iterate over it's directory 
+                    entries, read FAT entries for each file (consider implementation of root directory traverse), 
+                    then read corresponding bytes with data
+                    */
+                    continue;
+                } else {
+                    // it's a deleted file
                     process_deleted_file(entry, bytes_offset + i);
-                    i += 32;
+                    i += 32; // next entry
                 }
-                // TODO: implement recursive deleted directory scanning
 
+                // Reading file basic technique:
                 /*
                 char* filename = (char*)malloc(12);
                 filename[11] = '\0';
@@ -197,14 +206,16 @@ void iterate_root_directory() {
                 continue;
             }
 
-            // TODO: implement recursive directory scanning
+            if (is_long_file_name(entry)) 
+                continue;
+
+            /* just reading file by parts (basic technique):
 
             File_info_t info = read_file_info(entry);
             //attributes = entry[11]
             first_cluster = info.DIR_FrstClus;
 
-            if (is_long_file_name(entry)) 
-                continue;
+            
             printf("Scanned directory entry name '%s', first cluster #%u, size %u\n", info.DIR_Name, first_cluster, info.DIR_FileSize);
             char* content = (char*)malloc(info.DIR_FileSize);
             read_deleted_file_content(content, info);
@@ -221,6 +232,7 @@ void iterate_root_directory() {
             } else {
                 printf("Data: %s\n", part_1);
             }
+            */
         }
         // go to the next cluster
         cluster = FAT[cluster] & 0x0FFFFFFF;
