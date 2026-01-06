@@ -157,8 +157,7 @@ void process_deleted_file(byte* entry, char* name) {
     free(content);
 }
 
-void process_deleted_directory(uint32_t _cluster) {
-    uint32_t cluster = _cluster;
+void process_deleted_directory(uint32_t cluster) {
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE);
     uint32_t first_data_sector = hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
     uint32_t tot_data_sectors = hdr->BPB_TotSec32 - first_data_sector;
@@ -169,7 +168,7 @@ void process_deleted_directory(uint32_t _cluster) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 
         // iterate over all entries in the cluster
-        for (uint32_t i = 2 * DIR_ENTRY_SIZE; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
+        for (uint32_t i = 2 * DIR_ENTRY_SIZE; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += 2 * DIR_ENTRY_SIZE) {
 
             read_32_bytes(entry, bytes_offset + i);
             if (entry[0] == 0x00)  // end of directory
@@ -187,13 +186,10 @@ void process_deleted_directory(uint32_t _cluster) {
 
                 File_info_t info = read_file_info(entry);
 
-                //printf("first clus = %x, curr clus = %x, name = %s\n", info.DIR_FrstClus, cluster, info.DIR_Name);
                 process_deleted_directory(info.DIR_FrstClus);
-                i += DIR_ENTRY_SIZE; // next entry
             } else {
                 // it's a deleted file
                 process_deleted_file(entry, name);
-                i += DIR_ENTRY_SIZE; // next entry
             }
 
             if (is_long_file_name(entry)) 
@@ -204,8 +200,7 @@ void process_deleted_directory(uint32_t _cluster) {
     }
 }
 
-void iterate_root_directory() {
-    uint32_t cluster = hdr->BPB_RootClus;
+void scan_directory(uint32_t cluster) {
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE * sizeof(byte));
     char* filename = (char*)malloc(MAX_FILENAME_LEN);
     uint32_t first_cluster = 0, filesize = 0;
@@ -220,7 +215,7 @@ void iterate_root_directory() {
             if (entry[0] == 0x00)  // end of directory
                 return;
 
-            if (entry[0] == 0xE5){
+            if (entry[0] == 0xE5) {
                 // deleted
                 // TODO: implement recovery of the deleted file
                 read_deleted_file_name(name, entry, bytes_offset + i);
@@ -236,12 +231,11 @@ void iterate_root_directory() {
                     File_info_t info = read_file_info(entry);
                     printf("Deleted directory %s\n", name);
                     process_deleted_directory(info.DIR_FrstClus);
-                    i += DIR_ENTRY_SIZE; // next entry
                 } else {
                     // it's a deleted file
                     process_deleted_file(entry, name);
-                    i += DIR_ENTRY_SIZE; // next entry
                 }
+                i += DIR_ENTRY_SIZE; // need to skip 2 entries
 
                 // Reading file basic technique:
                 /*
@@ -269,6 +263,8 @@ void iterate_root_directory() {
                 // it's a non-deleted directory,
                 // need to recursively scan it searching for deleted files in it
                 File_info_t info = read_file_info(entry);
+                scan_directory(info.DIR_FrstClus);
+                continue;
             }
 
             /* just reading file by parts (basic technique):
@@ -300,6 +296,13 @@ void iterate_root_directory() {
     }
 }
 
+void scan_root_directory(){
+    uint32_t cluster = hdr->BPB_RootClus;
+    scan_directory(cluster);
+}
+
+    
+
 void print_BPB_info() {
     if (hdr == NULL) return;
     printf("Some of the information about BPB is as follows\n");
@@ -325,7 +328,7 @@ int fat_recovery(const char *image_path) {
     //uint32_t cluster = first_cluster_of_root;
     //read_32_bytes(entry, cluster * 8 * 512);
     //printf("%s", );
-    iterate_root_directory();
+    scan_root_directory();
     
     return -1;
 }
