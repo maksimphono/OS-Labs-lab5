@@ -123,6 +123,7 @@ int strindx(const char* str, char c) {
 }
 
 void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
+    memset(filename, 0x0, MAX_FILENAME_LEN * sizeof(char));
     filename[0] = entry[1]; // copy first character of the name
     byte* buffer = (byte*)malloc(DIR_ENTRY_SIZE);
     read_32_bytes(buffer, offset + DIR_ENTRY_SIZE);
@@ -137,10 +138,7 @@ void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
     free(buffer);
 }
 
-void process_deleted_file(byte* entry, size_t bytes_offset) {
-    char* name = (char*)malloc(MAX_FILENAME_LEN);
-    read_deleted_file_name(name, entry, bytes_offset);
-    read_32_bytes(entry, bytes_offset + DIR_ENTRY_SIZE);
+void process_deleted_file(byte* entry, char* name) {
     File_info_t info = read_file_info(entry);
     char* content = (char*)malloc(info.DIR_FileSize);
     read_deleted_file_content(content, info);
@@ -151,7 +149,7 @@ void process_deleted_file(byte* entry, size_t bytes_offset) {
 }
 
 boolean is_directory(byte* entry) {
-    return entry[11] & 0x10;
+    return entry[11] == 0x10;
 }
 
 boolean is_long_file_name(byte* entry) {
@@ -163,6 +161,9 @@ void process_deleted_directory(uint32_t cluster) {
     uint32_t first_data_sector = hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
     uint32_t tot_data_sectors = hdr->BPB_TotSec32 - first_data_sector;
     uint32_t tot_data_clusters = tot_data_sectors / (uint32_t)hdr->BPB_SecPerClus;
+    char* name = (char*)malloc(MAX_FILENAME_LEN);
+
+    printf("Process deleted dir\n");
 
     while (cluster <= tot_data_clusters + 1) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
@@ -173,6 +174,8 @@ void process_deleted_directory(uint32_t cluster) {
             if (entry[0] == 0x00)  // end of directory
                 return;
 
+            read_deleted_file_name(name, entry, bytes_offset);
+            read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
             if (is_directory(entry)) {
                 // TODO: implement recursive deleted directory scanninghdr->BPB_SecPerClus * hdr->BPB_BytsPerSec
                 /*
@@ -180,12 +183,14 @@ void process_deleted_directory(uint32_t cluster) {
                 entries, read FAT entries for each entry (consider implementation of root directory traverse), 
                 then read corresponding bytes with data, or read directory recursively
                 */
+                
                 File_info_t info = read_file_info(entry);
+                
                 process_deleted_directory(info.DIR_FrstClus);
                 i += DIR_ENTRY_SIZE; // next entry
             } else {
                 // it's a deleted file
-                process_deleted_file(entry, bytes_offset + i);
+                process_deleted_file(entry, name);
                 i += DIR_ENTRY_SIZE; // next entry
             }
 
@@ -199,9 +204,10 @@ void process_deleted_directory(uint32_t cluster) {
 
 void iterate_root_directory() {
     uint32_t cluster = hdr->BPB_RootClus;
-    byte* entry = (byte*)malloc(DIR_ENTRY_SIZE);
+    byte* entry = (byte*)malloc(DIR_ENTRY_SIZE * sizeof(byte));
     char* filename = (char*)malloc(MAX_FILENAME_LEN);
     uint32_t first_cluster = 0, filesize = 0;
+    char* name = (char*)malloc(MAX_FILENAME_LEN);
 
     while (not(is_last_clus(cluster))) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
@@ -215,7 +221,10 @@ void iterate_root_directory() {
             if (entry[0] == 0xE5){
                 // deleted
                 // TODO: implement recovery of the deleted file
-                if (is_directory(entry)) {
+                read_deleted_file_name(name, entry, bytes_offset);
+                read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
+                printf("Entry[11] = %x\n", entry[11]);
+                if (entry[11] == 0x10) {
                     // TODO: implement recursive deleted directory scanninghdr->BPB_SecPerClus * hdr->BPB_BytsPerSec
                     /*
                     read it's corresponding cluster, then iterate over it's directory 
@@ -223,11 +232,12 @@ void iterate_root_directory() {
                     then read corresponding bytes with data, or read directory recursively
                     */
                     File_info_t info = read_file_info(entry);
+                    printf("Deleted directory %s\n", name);
                     process_deleted_directory(info.DIR_FrstClus);
                     i += DIR_ENTRY_SIZE; // next entry
                 } else {
                     // it's a deleted file
-                    process_deleted_file(entry, bytes_offset + i);
+                    process_deleted_file(entry, name);
                     i += DIR_ENTRY_SIZE; // next entry
                 }
 
