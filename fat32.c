@@ -210,11 +210,13 @@ void scan_directory(uint32_t cluster) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 
         // iterate over all entries in the cluster
-        for (uint32_t i = 0; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
+        for (uint32_t i = 2 * DIR_ENTRY_SIZE; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
             read_32_bytes(entry, bytes_offset + i);
             if (entry[0] == 0x00)  // end of directory
                 return;
 
+            //File_info_t info = read_file_info(entry);
+            //printf("Scanning: %s\n", info.DIR_Name);
             if (entry[0] == 0xE5) {
                 // deleted
                 // TODO: implement recovery of the deleted file
