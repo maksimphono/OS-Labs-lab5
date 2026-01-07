@@ -7,7 +7,7 @@
 
 int main() {
     // 测试文件恢复
-    int recovered_count = fat_recovery("fs.img"); // fat32.img
+    int recovered_count = fat_recovery("fs-2.img"); // fat32.img
     assert(recovered_count >= 0);
     return 0;
 }

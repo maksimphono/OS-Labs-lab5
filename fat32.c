@@ -153,7 +153,8 @@ void process_deleted_file(byte* entry, char* name) {
     char* content = (char*)malloc(info.DIR_FileSize);
     read_deleted_file_content(content, info);
 
-    printf("File '%s' of size %d was deleted, data was: %s\n", name, info.DIR_FileSize, content);
+    printf("File '%s' of size %d was deleted, data was:\n%s\n", name, info.DIR_FileSize, content);
+    puts("---------------------------------------");
     free(content);
 }
 
@@ -260,6 +261,9 @@ void scan_directory(uint32_t cluster) {
 
             if (is_long_file_name(entry)) 
                 continue;
+
+            File_info_t info = read_file_info(entry);
+            printf("Entry %s wasn't deleted\n", info.DIR_Name);
 
             if (is_directory(entry)) {
                 // it's a non-deleted directory,

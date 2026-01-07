@@ -8,6 +8,19 @@ main: main.o fat32.o
 fat32.o: fat32.c fat32.h
 main.o: main.c
 
+compile:
+	gcc main.c fat32.c -o main
+
+test1:
+	./test_1_mkdir
+
+mount:
+	sudo mount -o loop -t vfat ~/Maksim/学习/2025秋/操作/Lab/Lab5/fat32-2025fall/fs-2.img /mnt/lab5_fat
+
+format:
+	dd if=/dev/zero of=fs-2.img bs=1M count=64
+	mkfs.fat -F 32 -S 512 -s 8 fs-2.img
+
 clean:
 	rm -f *.o main
 
