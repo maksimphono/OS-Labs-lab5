@@ -15,7 +15,7 @@ test1:
 	./test_1_mkdir
 
 mount:
-	sudo mount -o loop -t vfat ~/Maksim/学习/2025秋/操作/Lab/Lab5/fat32-2025fall/fs-2.img /mnt/lab5_fat
+	sudo mount -o loop,flush,sync -t vfat ~/Maksim/学习/2025秋/操作/Lab/Lab5/fat32-2025fall/fs-2.img /mnt/lab5_fat
 
 format:
 	dd if=/dev/zero of=fs-2.img bs=1M count=64

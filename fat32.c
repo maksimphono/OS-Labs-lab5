@@ -201,7 +201,7 @@ void process_deleted_directory(uint32_t cluster) {
     }
 }
 
-void scan_directory(uint32_t cluster) {
+void scan_directory(uint32_t cluster, boolean is_root) {
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE * sizeof(byte));
     char* filename = (char*)malloc(MAX_FILENAME_LEN);
     uint32_t first_cluster = 0, filesize = 0;
@@ -209,9 +209,10 @@ void scan_directory(uint32_t cluster) {
 
     while (not(is_last_clus(cluster))) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
+        uint32_t i = (is_root)?0:(2 * DIR_ENTRY_SIZE);
 
         // iterate over all entries in the cluster
-        for (uint32_t i = 2 * DIR_ENTRY_SIZE; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
+        for (; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
             read_32_bytes(entry, bytes_offset + i);
             if (entry[0] == 0x00)  // end of directory
                 return;
@@ -262,14 +263,11 @@ void scan_directory(uint32_t cluster) {
             if (is_long_file_name(entry)) 
                 continue;
 
-            File_info_t info = read_file_info(entry);
-            printf("Entry %s wasn't deleted\n", info.DIR_Name);
-
             if (is_directory(entry)) {
                 // it's a non-deleted directory,
                 // need to recursively scan it searching for deleted files in it
                 File_info_t info = read_file_info(entry);
-                scan_directory(info.DIR_FrstClus);
+                scan_directory(info.DIR_FrstClus, False);
                 continue;
             }
 
@@ -304,7 +302,7 @@ void scan_directory(uint32_t cluster) {
 
 void scan_root_directory(){
     uint32_t cluster = hdr->BPB_RootClus;
-    scan_directory(cluster);
+    scan_directory(cluster, True);
 }
 
     
