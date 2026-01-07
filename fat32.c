@@ -217,12 +217,7 @@ void scan_directory(uint32_t cluster, boolean is_root) {
                 read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
 
                 if (is_directory(entry)) {
-                    // TODO: implement recursive deleted directory scanninghdr->BPB_SecPerClus * hdr->BPB_BytsPerSec
-                    /*
-                    read it's corresponding cluster, then iterate over it's directory 
-                    entries, read FAT entries for each entry (consider implementation of root directory traverse), 
-                    then read corresponding bytes with data, or read directory recursively
-                    */
+                    // it's a deleted directory
                     info = read_file_info(entry);
                     printf("Deleted directory %s\n", name);
                     process_deleted_directory(info.DIR_FrstClus);
