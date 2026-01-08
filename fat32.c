@@ -19,6 +19,8 @@ typedef struct {
 #define DIR_ENTRY_SIZE 32
 #define MAX_FILENAME_LEN 13
 #define not(v) (v == False)
+#define OUTPUT_FILE_PATH "fat32-2025fall/output.txt"
+#define SHA1_CODE_LEN 41
 
 struct Fat32BPB *hdr; // 指向 BPB 的数据
 byte* disk_mem = NULL;
@@ -102,19 +104,6 @@ File_info_t read_file_info(byte* dir_entry) {
 void read_deleted_file_content(byte* mem, File_info_t info) {
     uint32_t bytes_offset = locate_first_byte_in_clus(info.DIR_FrstClus);
     memcpy(mem, &disk_mem[bytes_offset], info.DIR_FileSize);
-    /*
-    uint32_t clusters_to_read = info.DIR_FileSize / (hdr->BPB_BytsPerSec * hdr->BPB_SecPerClus);
-    uint32_t cluster_num = info.DIR_FrstClus;
-    uint32_t pos = 0;
-
-    while (clusters_to_read > 0) {
-        read_full_cluster(mem + pos, cluster_num);
-
-        pos += hdr->BPB_BytsPerSec * hdr->BPB_SecPerClus; // move by one cluster
-        cluster_num += 1;
-        clusters_to_read -= 1;
-    }
-    */
 }
 
 boolean is_directory(byte* entry) {
@@ -147,8 +136,8 @@ void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
 void process_deleted_file(byte* entry, char* name) {
     File_info_t info = read_file_info(entry);
     byte* content = (byte*)malloc(info.DIR_FileSize);
-    char* sha1_code = (char*)malloc(41 * sizeof(char));
-    memset(sha1_code, 0x0, 41 * sizeof(char));
+    char* sha1_code = (char*)malloc(SHA1_CODE_LEN * sizeof(char));
+    memset(sha1_code, 0x0, SHA1_CODE_LEN * sizeof(char));
     read_deleted_file_content(content, info);
 
     if (output_file != NULL) {
@@ -270,18 +259,12 @@ int fat_recovery(const char *image_path) {
     fat_mount(image_path);
     if (mounted == -1) 
         return -1;
-    first_data_sector_index = get_first_data_sector_index(hdr);
-    int first_cluster_of_root = hdr->BPB_RootClus;
-    
-    //uint32_t cluster = first_cluster_of_root;
-    //read_32_bytes(entry, cluster * 8 * 512);
-    //printf("%s", );
+
     int deleted_counter = -1;
-    output_file = fopen("fat32-2025fall/output.txt", "w");
+    output_file = fopen(OUTPUT_FILE_PATH, "w");
     if (output_file == NULL)
         return -1;
     deleted_counter = scan_root_directory();
-    //printf("\nFound %d deleted files\n", deleted_counter);
     fclose(output_file);
 
     return deleted_counter;
