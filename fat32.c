@@ -47,7 +47,7 @@ int sec2clus(int sector_index){
 }
 
 size_t locate_first_byte_in_clus(uint32_t cluster_num) {
-    printf("Cluster %llu, first byte = %llu\n", cluster_num, (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster_num - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec);
+    // printf("Cluster %llu, first byte = %llu\n", cluster_num, (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster_num - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec);
     return (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster_num - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 }
 
@@ -156,8 +156,8 @@ void process_deleted_file(byte* entry, char* name) {
     memset(buffer, 0x0, 41 * sizeof(char));
     read_deleted_file_content(content, info);
 
-    printf("File '%s' of size %d was deleted, data was:\n%s\n", name, info.DIR_FileSize, content);
-    puts("---------------------------------------");
+    // printf("File '%s' of size %d was deleted, data was:\n%s\n", name, info.DIR_FileSize, content);
+    // puts("---------------------------------------");
     if (output_file != -1) {
         calculate_sha1((const byte*)content, info.DIR_FileSize, buffer);
         fprintf(output_file, "%s %s\n", name, buffer);
@@ -227,7 +227,7 @@ void scan_directory(uint32_t cluster, boolean is_root) {
                 if (is_directory(entry)) {
                     // it's a deleted directory
                     info = read_file_info(entry);
-                    printf("Deleted directory %s\n", name);
+                    // printf("Deleted directory %s\n", name);
                     process_deleted_directory(info.DIR_FrstClus);
                 } else {
                     // it's a deleted file
