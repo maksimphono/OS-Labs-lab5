@@ -133,18 +133,18 @@ int strindx(const char* str, char c) {
 
 void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
     memset(filename, 0x0, MAX_FILENAME_LEN * sizeof(char));
-    filename[0] = entry[1] - 32; // copy first character of the name
+    filename[0] = '-'; // copy first character of the name
     byte* buffer = (byte*)malloc(DIR_ENTRY_SIZE);
-    read_32_bytes(buffer, offset + DIR_ENTRY_SIZE);
+    //read_32_bytes(buffer, offset + DIR_ENTRY_SIZE);
 
-    File_info_t info = read_file_info(buffer);
+    File_info_t info = read_file_info(entry);
     int name_len = strindx(info.DIR_Name, ' ') - 1;
     memcpy(filename + 1, &info.DIR_Name[1], name_len);
     if (not(is_directory(buffer))) {
         filename[1 + name_len] = '.';
         memcpy(filename + 2 + name_len, &info.DIR_Name[8], 3);
     }
-    filename[MAX_FILENAME_LEN - 1] = '\0';
+    //filename[MAX_FILENAME_LEN - 1] = '\0';
 
     free(buffer);
 }
@@ -156,8 +156,8 @@ void process_deleted_file(byte* entry, char* name) {
     memset(buffer, 0x0, 41 * sizeof(char));
     read_deleted_file_content(content, info);
 
-    // printf("File '%s' of size %d was deleted, data was:\n%s\n", name, info.DIR_FileSize, content);
-    // puts("---------------------------------------");
+    //printf("File '%s' of size %d was deleted, data was:\n%s\n", name, info.DIR_FileSize, content);
+    //puts("---------------------------------------");
     if (output_file != -1) {
         calculate_sha1((const byte*)content, info.DIR_FileSize, buffer);
         fprintf(output_file, "%s %s\n", name, buffer);
@@ -178,13 +178,15 @@ int process_deleted_directory(uint32_t cluster) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 
         // iterate over all entries in the cluster
-        for (uint32_t i = 2 * DIR_ENTRY_SIZE; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += 2 * DIR_ENTRY_SIZE) {
+        for (uint32_t i = 2 * DIR_ENTRY_SIZE; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
             read_32_bytes(entry, bytes_offset + i);
+            File_info_t info = read_file_info(entry);
+            printf("Deleted Entry: %s\n", info.DIR_Name);
             if (entry[0] == 0x00)  // end of directory
                 return deleted_counter;
 
             read_deleted_file_name(name, entry, bytes_offset + i);
-            read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
+            //read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
             if (is_directory(entry)) {
                 File_info_t info = read_file_info(entry);
 
@@ -194,9 +196,6 @@ int process_deleted_directory(uint32_t cluster) {
                 process_deleted_file(entry, name);
                 deleted_counter += 1;
             }
-
-            if (is_long_file_name(entry)) 
-                continue;
         }
         // go to the next cluster
         cluster += 1;
@@ -221,7 +220,7 @@ int scan_directory(uint32_t cluster, boolean is_root) {
         for (; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
             read_32_bytes(entry, bytes_offset + i);
             File_info_t info = read_file_info(entry);
-            printf("Entry: %s\n", info.DIR_Name);
+            printf("Entry: %s, first byte: %u\n", info.DIR_Name, locate_first_byte_in_clus(info.DIR_FrstClus));
 
             if (entry[0] == 0x00)  // end of directory
                 return deleted_counter;
@@ -230,7 +229,7 @@ int scan_directory(uint32_t cluster, boolean is_root) {
                 // deleted
                 // TODO: implement recovery of the deleted file
                 read_deleted_file_name(name, entry, bytes_offset + i);
-                read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
+                //read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
 
                 if (is_directory(entry)) {
                     // it's a deleted directory
@@ -242,13 +241,10 @@ int scan_directory(uint32_t cluster, boolean is_root) {
                     process_deleted_file(entry, name);
                     deleted_counter += 1;
                 }
-                i += DIR_ENTRY_SIZE; // need to skip 2 entries
+                //i += DIR_ENTRY_SIZE; // need to skip 2 entries
 
                 continue;
             }
-
-            if (is_long_file_name(entry)) 
-                continue;
 
             if (is_directory(entry)) {
                 // it's a non-deleted directory,
