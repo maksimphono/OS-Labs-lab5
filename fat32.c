@@ -24,6 +24,7 @@ struct Fat32BPB *hdr; // 指向 BPB 的数据
 byte* disk_mem = NULL;
 uint32_t* FAT = NULL;
 int mounted = -1; // 是否已挂载成功
+FILE* output_file;
 
 int first_data_sector_index = 0;
 
@@ -132,7 +133,7 @@ int strindx(const char* str, char c) {
 
 void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
     memset(filename, 0x0, MAX_FILENAME_LEN * sizeof(char));
-    filename[0] = entry[1]; // copy first character of the name
+    filename[0] = entry[1] - 32; // copy first character of the name
     byte* buffer = (byte*)malloc(DIR_ENTRY_SIZE);
     read_32_bytes(buffer, offset + DIR_ENTRY_SIZE);
 
@@ -150,12 +151,19 @@ void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
 
 void process_deleted_file(byte* entry, char* name) {
     File_info_t info = read_file_info(entry);
-    char* content = (char*)malloc(info.DIR_FileSize);
+    byte* content = (byte*)malloc(info.DIR_FileSize);
+    char* buffer = (char*)malloc(41 * sizeof(char));
+    memset(buffer, 0x0, 41 * sizeof(char));
     read_deleted_file_content(content, info);
 
     printf("File '%s' of size %d was deleted, data was:\n%s\n", name, info.DIR_FileSize, content);
     puts("---------------------------------------");
+    if (output_file != -1) {
+        calculate_sha1((const byte*)content, info.DIR_FileSize, buffer);
+        fprintf(output_file, "%s %s\n", name, buffer);
+    }
     free(content);
+    free(buffer);
 }
 
 void process_deleted_directory(uint32_t cluster) {
@@ -278,7 +286,11 @@ int fat_recovery(const char *image_path) {
     //uint32_t cluster = first_cluster_of_root;
     //read_32_bytes(entry, cluster * 8 * 512);
     //printf("%s", );
+    output_file = fopen("fat32-2025fall/output.txt", "w");
+    if (output_file == -1)
+        return -1;
     scan_root_directory();
+    fclose(output_file);
     
     return -1;
 }
