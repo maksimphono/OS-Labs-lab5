@@ -166,7 +166,8 @@ void process_deleted_file(byte* entry, char* name) {
     free(buffer);
 }
 
-void process_deleted_directory(uint32_t cluster) {
+int process_deleted_directory(uint32_t cluster) {
+    int deleted_counter = 0;
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE);
     uint32_t first_data_sector = hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
     uint32_t tot_data_sectors = hdr->BPB_TotSec32 - first_data_sector;
@@ -180,17 +181,18 @@ void process_deleted_directory(uint32_t cluster) {
         for (uint32_t i = 2 * DIR_ENTRY_SIZE; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += 2 * DIR_ENTRY_SIZE) {
             read_32_bytes(entry, bytes_offset + i);
             if (entry[0] == 0x00)  // end of directory
-                return;
+                return deleted_counter;
 
             read_deleted_file_name(name, entry, bytes_offset + i);
             read_32_bytes(entry, bytes_offset + i + DIR_ENTRY_SIZE);
             if (is_directory(entry)) {
                 File_info_t info = read_file_info(entry);
 
-                process_deleted_directory(info.DIR_FrstClus);
+                deleted_counter += process_deleted_directory(info.DIR_FrstClus);
             } else {
                 // it's a deleted file
                 process_deleted_file(entry, name);
+                deleted_counter += 1;
             }
 
             if (is_long_file_name(entry)) 
@@ -199,9 +201,12 @@ void process_deleted_directory(uint32_t cluster) {
         // go to the next cluster
         cluster += 1;
     }
+
+    return deleted_counter;
 }
 
-void scan_directory(uint32_t cluster, boolean is_root) {
+int scan_directory(uint32_t cluster, boolean is_root) {
+    int deleted_counter = 0;
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE * sizeof(byte));
     char* filename = (char*)malloc(MAX_FILENAME_LEN);
     uint32_t first_cluster = 0, filesize = 0;
@@ -215,8 +220,11 @@ void scan_directory(uint32_t cluster, boolean is_root) {
         // iterate over all entries in the cluster
         for (; i < hdr->BPB_SecPerClus * hdr->BPB_BytsPerSec; i += DIR_ENTRY_SIZE) {
             read_32_bytes(entry, bytes_offset + i);
+            File_info_t info = read_file_info(entry);
+            printf("Entry: %s\n", info.DIR_Name);
+
             if (entry[0] == 0x00)  // end of directory
-                return;
+                return deleted_counter;
 
             if (entry[0] == 0xE5) {
                 // deleted
@@ -228,10 +236,11 @@ void scan_directory(uint32_t cluster, boolean is_root) {
                     // it's a deleted directory
                     info = read_file_info(entry);
                     // printf("Deleted directory %s\n", name);
-                    process_deleted_directory(info.DIR_FrstClus);
+                    deleted_counter += process_deleted_directory(info.DIR_FrstClus);
                 } else {
                     // it's a deleted file
                     process_deleted_file(entry, name);
+                    deleted_counter += 1;
                 }
                 i += DIR_ENTRY_SIZE; // need to skip 2 entries
 
@@ -245,18 +254,20 @@ void scan_directory(uint32_t cluster, boolean is_root) {
                 // it's a non-deleted directory,
                 // need to recursively scan it searching for deleted files in it
                 info = read_file_info(entry);
-                scan_directory(info.DIR_FrstClus, False);
+                deleted_counter += scan_directory(info.DIR_FrstClus, False);
                 continue;
             }
         }
         // go to the next cluster
         cluster = FAT[cluster] & 0x0FFFFFFF;
     }
+
+    return deleted_counter;
 }
 
-void scan_root_directory() {
+int scan_root_directory() {
     uint32_t cluster = hdr->BPB_RootClus;
-    scan_directory(cluster, True);
+    return scan_directory(cluster, True);
 }
 
     
@@ -286,13 +297,15 @@ int fat_recovery(const char *image_path) {
     //uint32_t cluster = first_cluster_of_root;
     //read_32_bytes(entry, cluster * 8 * 512);
     //printf("%s", );
+    int deleted_counter = -1;
     output_file = fopen("fat32-2025fall/output.txt", "w");
     if (output_file == -1)
         return -1;
-    scan_root_directory();
+    deleted_counter = scan_root_directory();
+    printf("\nFound %d deleted files\n", deleted_counter);
     fclose(output_file);
-    
-    return -1;
+
+    return deleted_counter;
 }
 
 // 挂载磁盘镜像
