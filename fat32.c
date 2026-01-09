@@ -28,59 +28,20 @@ uint32_t* FAT = NULL;
 int mounted = -1; // 是否已挂载成功
 FILE* output_file;
 
-int first_data_sector_index = 0;
-
-int get_first_data_sector_index(struct Fat32BPB* hdr) {
-    return hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
-}
-
-int fat2sec(int fat_entry_index) {
-    return first_data_sector_index + (fat_entry_index - 2) * hdr->BPB_SecPerClus;
-}
-
-int sec2byte(int sector_index) {
-    // TODO: recheck correctness:
-    return sector_index * hdr->BPB_BytsPerSec;
-}
-
-int sec2clus(int sector_index){
-    // TODO: recheck correctness:
-    return sector_index / hdr->BPB_SecPerClus;
-}
-
 size_t locate_first_byte_in_clus(uint32_t cluster_num) {
-    // printf("Cluster %llu, first byte = %llu\n", cluster_num, (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster_num - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec);
     return (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster_num - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
 }
 
 void read_32_bytes(byte* result, uint32_t offset) {
-    //byte* result = (byte*)malloc(32 * sizeof(byte));
-    for (int i = 0; i < DIR_ENTRY_SIZE; i++) {
+    for (int i = 0; i < 32; i++) {
         result[i] = disk_mem[offset + i];
     }
-}
-
-void read_n_bytes(byte* result, uint32_t offset, size_t n) {
-    //byte* result = (byte*)malloc(32 * sizeof(byte));
-    for (int i = 0; i < n; i++) {
-        result[i] = disk_mem[offset + i];
-    }
-}
-
-void read_n_bytes_from_clus(byte* mem, uint32_t cluster_num, size_t n) {
-    uint32_t offset = locate_first_byte_in_clus(cluster_num);
-    read_n_bytes(mem, offset, n);
-}
-
-void read_full_cluster(byte* mem, uint32_t cluster_num) {
-    return read_n_bytes_from_clus(mem, cluster_num, hdr->BPB_BytsPerSec * hdr->BPB_SecPerClus);
 }
 
 
 boolean is_last_clus(uint32_t cluster_num) {
     return (cluster_num >= 0x0FFFFFF8);
 }
-
 
 uint32_t read_u16_le(byte* mem){
     return 0x00000000 | (mem[1] << 8) | mem[0];
@@ -110,10 +71,6 @@ boolean is_directory(byte* entry) {
     return entry[11] == 0x10;
 }
 
-boolean is_long_file_name(byte* entry) {
-    return (entry[11] & 0x0F) == 0x0F;
-}
-
 int strindx(const char* str, char c) {
     char* chr = strchr(str, c);
     if (chr == NULL) return 8;
@@ -135,7 +92,7 @@ void read_deleted_file_name(char* filename, byte* entry, size_t offset) {
 
 void process_deleted_file(byte* entry, char* name) {
     File_info_t info = read_file_info(entry);
-    byte* content = (byte*)malloc(info.DIR_FileSize);
+    byte* content = (byte*)malloc(info.DIR_FileSize * sizeof(byte));
     char* sha1_code = (char*)malloc(SHA1_CODE_LEN * sizeof(char));
     memset(sha1_code, 0x0, SHA1_CODE_LEN * sizeof(char));
     read_deleted_file_content(content, info);
@@ -144,6 +101,7 @@ void process_deleted_file(byte* entry, char* name) {
         calculate_sha1((const byte*)content, info.DIR_FileSize, sha1_code);
         fprintf(output_file, "%s %s\n", name, sha1_code);
     }
+
     free(content);
     free(sha1_code);
 }
@@ -154,7 +112,7 @@ int process_deleted_directory(uint32_t cluster) {
     uint32_t first_data_sector = hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32;
     uint32_t tot_data_sectors = hdr->BPB_TotSec32 - first_data_sector;
     uint32_t tot_data_clusters = tot_data_sectors / (uint32_t)hdr->BPB_SecPerClus;
-    char* name = (char*)malloc(MAX_FILENAME_LEN);
+    char* name = (char*)malloc(MAX_FILENAME_LEN * sizeof(char));
 
     while (cluster <= tot_data_clusters + 1) {
         uint32_t bytes_offset = (hdr->BPB_RsvdSecCnt + hdr->BPB_NumFATs * hdr->BPB_FATSz32 + (cluster - 2) * hdr->BPB_SecPerClus) * hdr->BPB_BytsPerSec;
@@ -189,9 +147,8 @@ int process_deleted_directory(uint32_t cluster) {
 int scan_directory(uint32_t cluster, boolean is_root) {
     int deleted_counter = 0;
     byte* entry = (byte*)malloc(DIR_ENTRY_SIZE * sizeof(byte));
-    char* filename = (char*)malloc(MAX_FILENAME_LEN);
-    uint32_t first_cluster = 0, filesize = 0;
-    char* name = (char*)malloc(MAX_FILENAME_LEN);
+    char* filename = (char*)malloc(MAX_FILENAME_LEN * sizeof(char));
+    char* name = (char*)malloc(MAX_FILENAME_LEN * sizeof(char));
     File_info_t info;
 
     while (not(is_last_clus(cluster))) {
@@ -221,13 +178,12 @@ int scan_directory(uint32_t cluster, boolean is_root) {
 
                 continue;
             }
-
+ 
             if (is_directory(entry)) {
                 // it's a non-deleted directory,
                 // need to recursively scan it searching for deleted files in it
                 info = read_file_info(entry);
                 deleted_counter += scan_directory(info.DIR_FrstClus, False);
-                continue;
             }
         }
         // go to the next cluster
@@ -237,6 +193,7 @@ int scan_directory(uint32_t cluster, boolean is_root) {
     free(entry);
     free(name);
     free(filename);
+
     return deleted_counter;
 }
 
@@ -260,7 +217,6 @@ void print_BPB_info() {
 
 // 扫描并恢复FAT32文件系统中的所有已删除文件
 int fat_recovery(const char *image_path) {
-    // TODO: implement FAT file recovery
     fat_mount(image_path);
     if (mounted == -1) 
         return -1;
