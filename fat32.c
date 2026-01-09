@@ -19,7 +19,7 @@ typedef struct {
 #define DIR_ENTRY_SIZE 32
 #define MAX_FILENAME_LEN 13
 #define not(v) (v == False)
-#define OUTPUT_FILE_PATH "fat32-2025fall/output.txt"
+#define OUTPUT_FILE_PATH "output.txt"
 #define SHA1_CODE_LEN 41
 
 struct Fat32BPB *hdr; // 指向 BPB 的数据
