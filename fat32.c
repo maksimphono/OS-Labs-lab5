@@ -181,6 +181,8 @@ int process_deleted_directory(uint32_t cluster) {
         cluster += 1;
     }
 
+    free(entry);
+    free(name);
     return deleted_counter;
 }
 
@@ -232,6 +234,9 @@ int scan_directory(uint32_t cluster, boolean is_root) {
         cluster = FAT[cluster] & 0x0FFFFFFF;
     }
 
+    free(entry);
+    free(name);
+    free(filename);
     return deleted_counter;
 }
 
@@ -260,7 +265,7 @@ int fat_recovery(const char *image_path) {
     if (mounted == -1) 
         return -1;
 
-    int deleted_counter = -1;
+    int deleted_counter = 0;
     output_file = fopen(OUTPUT_FILE_PATH, "w");
     if (output_file == NULL)
         return -1;
@@ -273,7 +278,7 @@ int fat_recovery(const char *image_path) {
 // 挂载磁盘镜像
 int fat_mount(const char *image_path) {
     // 只读模式打开磁盘镜像
-    int fd = open(image_path, O_RDWR);
+    int fd = open(image_path, O_RDONLY);
     if (fd < 0){
         // 打开失败
         return -1;
@@ -286,19 +291,20 @@ int fat_mount(const char *image_path) {
     }
     
     // 将磁盘镜像映射到内存
-    hdr = (struct Fat32BPB *)mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
-    
-    size_t fat_size = hdr->BPB_FATSz32 * hdr->BPB_BytsPerSec;
-    size_t reserved_size = hdr->BPB_RsvdSecCnt * hdr->BPB_BytsPerSec;
-    
-    disk_mem = (byte*)mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
-    FAT = (uint32_t*)mmap(NULL, fat_size, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, reserved_size);
-    if (hdr == (void *)-1){
+    disk_mem = (byte*)mmap(NULL, size, PROT_READ, MAP_SHARED, fd, 0);
+    close(fd);
+
+    hdr = (struct Fat32BPB *)disk_mem;
+    if (hdr == (void *)-1 || disk_mem == MAP_FAILED){
         // 映射失败
         return -1;
     }
+
+    size_t fat_size = hdr->BPB_FATSz32 * hdr->BPB_BytsPerSec;
+    size_t reserved_size = hdr->BPB_RsvdSecCnt * hdr->BPB_BytsPerSec;    
+
+    FAT = (uint32_t*)(disk_mem + reserved_size);
     // 关闭文件
-    close(fd);
 
     assert(hdr->Signature_word == 0xaa55); // MBR 的最后两个字节应该是 0x55 和 0xaa
     assert((hdr->BPB_TotSec32 * hdr->BPB_BytsPerSec) == size / hdr->BPB_BytsPerSec / hdr->BPB_SecPerTrk * hdr->BPB_BytsPerSec * hdr->BPB_SecPerTrk); // 不相等表明文件的 FAT32 文件系统参数可能不正确
